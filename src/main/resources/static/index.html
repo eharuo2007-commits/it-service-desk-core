@@ -383,21 +383,37 @@
         </div>
       </section>
 
-      <!-- Comentários Públicos e Notas Técnicas Internas -->
-      <section class="detail-section" aria-labelledby="comments-section-title">
-        <h2 id="comments-section-title">Comentários e Notas Técnicas</h2>
-        <ul id="detail-comments-list" class="comment-list"></ul>
+      <!-- Chat em Tempo Real do Chamado (STOMP/WebSocket + Histórico REST) -->
+      <section class="detail-section chat-section" aria-labelledby="chat-section-title">
+        <div class="chat-header">
+          <h2 id="chat-section-title">Chat em Tempo Real do Chamado</h2>
+          <span id="chat-conn-badge" class="badge badge-neutral">Desconectado</span>
+        </div>
+
+        <p id="chat-info-banner" class="chat-banner" role="status" hidden></p>
+
+        <div id="chat-messages-box" class="chat-messages-box" role="log" aria-live="polite" aria-label="Mensagens do chat">
+          <ul id="detail-comments-list" class="comment-list"></ul>
+        </div>
+
+        <div class="chat-status-row">
+          <span id="chat-typing-indicator" class="chat-typing" aria-live="polite"></span>
+          <span id="chat-read-receipts" class="chat-receipts"></span>
+        </div>
 
         <form id="add-comment-form" action="/api/tickets" method="POST" class="mt-sm">
           <div class="field">
-            <label for="cm-content">Novo comentário <span aria-hidden="true">*</span></label>
-            <textarea id="cm-content" name="content" rows="2" required maxlength="4000"></textarea>
+            <label for="cm-content">Nova mensagem <span aria-hidden="true">*</span></label>
+            <textarea id="cm-content" name="content" rows="2" required maxlength="4000"
+                      placeholder="Digite sua mensagem (Enter para enviar, Shift+Enter para nova linha)"></textarea>
           </div>
-          <div id="internal-note-row" class="checkbox-row" hidden>
-            <input type="checkbox" id="cm-internal" name="internalNote">
-            <label for="cm-internal">Nota técnica interna (visível apenas para TÉCNICO e ADMIN)</label>
+          <div class="chat-form-footer">
+            <div id="internal-note-row" class="checkbox-row" hidden>
+              <input type="checkbox" id="cm-internal" name="internalNote">
+              <label for="cm-internal">Nota técnica interna (apenas TÉCNICO atribuído e ADMIN)</label>
+            </div>
+            <button type="submit" id="btn-send-chat" class="btn btn-primary btn-sm">Enviar Mensagem</button>
           </div>
-          <button type="submit" class="btn btn-secondary btn-sm">Publicar Comentário</button>
         </form>
       </section>
 
@@ -409,6 +425,7 @@
     </div>
   </dialog>
 
+  <script src="/stomp-client.js" defer></script>
   <script src="/app.js" defer></script>
 </body>
 </html>

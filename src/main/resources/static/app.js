@@ -11,7 +11,14 @@
     categories: [],
     assets: [],
     technicians: [],
-    currentTicketId: null
+    currentTicketId: null,
+    chatMessages: [],
+    chatReadReceipts: [],
+    chatCanSend: false,
+    chatCanSendInternal: false,
+    stompClient: null,
+    typingTimer: null,
+    typingClearTimers: new Map()
   };
 
   // Utilitários seguros de DOM (zero innerHTML com dados dinâmicos)
@@ -144,7 +151,33 @@
     bootstrapWorkspaceData();
   }
 
+  function disconnectChat() {
+    if (state.typingTimer) {
+      clearTimeout(state.typingTimer);
+      state.typingTimer = null;
+    }
+    for (const timer of state.typingClearTimers.values()) {
+      clearTimeout(timer);
+    }
+    state.typingClearTimers.clear();
+    if (state.stompClient) {
+      state.stompClient.disconnect();
+      state.stompClient = null;
+    }
+    setChatBadge('Desconectado', 'badge badge-neutral');
+    const typingEl = document.getElementById('chat-typing-indicator');
+    if (typingEl) typingEl.textContent = '';
+  }
+
+  function setChatBadge(text, cls) {
+    const badge = document.getElementById('chat-conn-badge');
+    if (!badge) return;
+    badge.textContent = text;
+    badge.className = cls;
+  }
+
   function logout() {
+    disconnectChat();
     state.token = null;
     state.user = null;
     sessionStorage.removeItem(STORAGE_TOKEN_KEY);
@@ -363,33 +396,11 @@
       toggleSolutionField();
     }
 
+    // Comentários e Chat em tempo real são inicializados via initTicketChat()
     const isTechOrAdmin = state.user.role === 'TECNICO' || state.user.role === 'ADMIN';
     const isTerminal = t.status === 'FECHADO' || t.status === 'CANCELADO';
     document.getElementById('tech-management-controls').hidden = !isTechOrAdmin || isTerminal;
     document.getElementById('cp-priority').value = t.priority;
-    document.getElementById('internal-note-row').hidden = !isTechOrAdmin;
-    document.getElementById('add-comment-form').hidden = isTerminal;
-
-    // Comentários
-    const commentsList = document.getElementById('detail-comments-list');
-    clearChildren(commentsList);
-    if (!t.comments || t.comments.length === 0) {
-      commentsList.appendChild(el('li', 'muted', 'Nenhum comentário registrado ainda.'));
-    } else {
-      for (const c of t.comments) {
-        const li = el('li', c.internalNote ? 'comment-item internal' : 'comment-item');
-        const header = el('div');
-        header.appendChild(el('strong', null, `${c.authorName} [${c.authorRole}]`));
-        if (c.internalNote) {
-          header.appendChild(document.createTextNode(' '));
-          header.appendChild(el('span', 'badge badge-warning', 'NOTA INTERNA'));
-        }
-        header.appendChild(el('span', 'muted', ` • ${formatDateTime(c.createdAt)}`));
-        li.appendChild(header);
-        li.appendChild(el('div', null, c.content));
-        commentsList.appendChild(li);
-      }
-    }
 
     // Auditoria
     const auditList = document.getElementById('detail-audit-list');
@@ -400,6 +411,201 @@
       const text = `[${formatDateTime(a.changedAt)}] ${a.changedByName} (${a.changedByRole}) • ${a.fieldName}: ${transition}${note}`;
       auditList.appendChild(el('li', 'audit-item', text));
     }
+
+    initTicketChat(t.id);
+  }
+
+  async function initTicketChat(ticketId) {
+    disconnectChat();
+    const banner = document.getElementById('chat-info-banner');
+    const form = document.getElementById('add-comment-form');
+    const internalRow = document.getElementById('internal-note-row');
+    const receiptsEl = document.getElementById('chat-read-receipts');
+
+    banner.hidden = true;
+    banner.className = 'chat-banner';
+    receiptsEl.textContent = '';
+
+    try {
+      const page = await apiFetch(`/api/tickets/${ticketId}/messages?page=0&size=50`);
+      state.chatMessages = page.messages || [];
+      state.chatReadReceipts = page.readReceipts || [];
+      state.chatCanSend = Boolean(page.canSend);
+      state.chatCanSendInternal = Boolean(page.canSendInternalNote);
+
+      renderChatMessages();
+      renderReadReceipts();
+
+      internalRow.hidden = !state.chatCanSendInternal;
+      form.hidden = !state.chatCanSend;
+
+      if (!page.hasAssignedTechnician) {
+        banner.textContent = 'Ainda não há técnico atribuído a este chamado. O chat está restrito ao solicitante dono e administradores até a atribuição.';
+        banner.hidden = false;
+      } else if (!page.canSend) {
+        banner.textContent = 'Este chamado está encerrado (somente leitura no chat).';
+        banner.hidden = false;
+      }
+
+      if (state.chatMessages.length > 0) {
+        const lastMsg = state.chatMessages[state.chatMessages.length - 1];
+        markMessageRead(ticketId, lastMsg.id);
+      }
+
+      connectTicketStomp(ticketId, page.canSendInternalNote || state.user.role === 'ADMIN' || (state.user.role === 'TECNICO' && page.assignedTechnicianId === state.user.id));
+    } catch (err) {
+      state.chatMessages = [];
+      state.chatCanSend = false;
+      state.chatCanSendInternal = false;
+      renderChatMessages();
+      internalRow.hidden = true;
+      form.hidden = true;
+      banner.textContent = err.message || 'Você não possui permissão para acessar o chat deste chamado.';
+      banner.className = 'chat-banner restricted';
+      banner.hidden = false;
+      setChatBadge('Acesso restrito', 'badge badge-danger');
+    }
+  }
+
+  function renderChatMessages() {
+    const commentsList = document.getElementById('detail-comments-list');
+    clearChildren(commentsList);
+    if (!state.chatMessages || state.chatMessages.length === 0) {
+      commentsList.appendChild(el('li', 'muted', 'Nenhuma mensagem registrada ainda.'));
+      return;
+    }
+
+    for (const c of state.chatMessages) {
+      let cls = 'comment-item';
+      if (c.internalNote) {
+        cls += ' internal';
+      } else if (state.user && c.authorId === state.user.id) {
+        cls += ' own';
+      }
+      const li = el('li', cls);
+      const header = el('div');
+      header.appendChild(el('strong', null, `${c.authorName} [${c.authorRole}]`));
+      if (c.internalNote) {
+        header.appendChild(document.createTextNode(' '));
+        header.appendChild(el('span', 'badge badge-warning', 'NOTA INTERNA'));
+      }
+      header.appendChild(el('span', 'muted', ` • ${formatDateTime(c.createdAt)}`));
+      li.appendChild(header);
+      li.appendChild(el('div', null, c.content));
+      commentsList.appendChild(li);
+    }
+
+    const box = document.getElementById('chat-messages-box');
+    if (box) {
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+
+  function renderReadReceipts() {
+    const receiptsEl = document.getElementById('chat-read-receipts');
+    if (!receiptsEl) return;
+    const others = (state.chatReadReceipts || []).filter((r) => state.user && r.userId !== state.user.id);
+    if (others.length === 0) {
+      receiptsEl.textContent = '';
+      return;
+    }
+    const summary = others
+      .map((r) => `Lido por ${r.userName} (${formatDateTime(r.readAt)})`)
+      .join(' • ');
+    receiptsEl.textContent = summary;
+  }
+
+  async function markMessageRead(ticketId, messageId) {
+    if (!ticketId || !messageId) return;
+    try {
+      await apiFetch(`/api/tickets/${ticketId}/messages/${messageId}/read`, { method: 'POST' });
+    } catch (_) {
+      // ignora silenciosamente se não for possível registrar leitura
+    }
+  }
+
+  function connectTicketStomp(ticketId, subscribeInternal) {
+    if (!window.MiniStompClient || !state.token) return;
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const wsUrl = `${protocol}//${window.location.host}/ws`;
+    const client = new window.MiniStompClient(wsUrl);
+    state.stompClient = client;
+
+    setChatBadge('Conectando...', 'badge badge-warning');
+
+    client.connect(
+      state.token,
+      () => {
+        if (state.currentTicketId !== ticketId) {
+          client.disconnect();
+          return;
+        }
+        setChatBadge('Conectado (tempo real)', 'badge badge-success');
+
+        const onChatFrame = (frame) => {
+          try {
+            const msg = JSON.parse(frame.body);
+            if (!state.chatMessages.some((m) => m.id === msg.id)) {
+              state.chatMessages.push(msg);
+              renderChatMessages();
+            }
+            if (state.user && msg.authorId !== state.user.id) {
+              markMessageRead(ticketId, msg.id);
+            }
+          } catch (_) {
+            // ignora frame malformado
+          }
+        };
+
+        client.subscribe(`/topic/tickets/${ticketId}/chat`, onChatFrame);
+
+        if (subscribeInternal) {
+          client.subscribe(`/topic/tickets/${ticketId}/chat/internal`, onChatFrame);
+        }
+
+        client.subscribe(`/topic/tickets/${ticketId}/chat/typing`, (frame) => {
+          try {
+            const ev = JSON.parse(frame.body);
+            if (!state.user || ev.userId === state.user.id) return;
+            const indicator = document.getElementById('chat-typing-indicator');
+            if (ev.typing) {
+              indicator.textContent = `${ev.userName} está digitando...`;
+              if (state.typingClearTimers.has(ev.userId)) {
+                clearTimeout(state.typingClearTimers.get(ev.userId));
+              }
+              const timer = setTimeout(() => {
+                indicator.textContent = '';
+                state.typingClearTimers.delete(ev.userId);
+              }, 3000);
+              state.typingClearTimers.set(ev.userId, timer);
+            } else {
+              indicator.textContent = '';
+            }
+          } catch (_) {
+            // ignora erro de parse
+          }
+        });
+
+        client.subscribe(`/topic/tickets/${ticketId}/chat/read`, (frame) => {
+          try {
+            const receipt = JSON.parse(frame.body);
+            const idx = state.chatReadReceipts.findIndex((r) => r.userId === receipt.userId);
+            if (idx >= 0) {
+              state.chatReadReceipts[idx] = receipt;
+            } else {
+              state.chatReadReceipts.push(receipt);
+            }
+            renderReadReceipts();
+          } catch (_) {
+            // ignora erro de parse
+          }
+        });
+      },
+      (errMsg) => {
+        setChatBadge('Fallback REST', 'badge badge-warning');
+        if (errMsg) showToast(`WebSocket: ${errMsg}`, true);
+      }
+    );
   }
 
   function computeAllowedTransitions(currentStatus, role) {
@@ -616,8 +822,31 @@
     // Modal Detalhes do Chamado
     const detailDlg = document.getElementById('ticket-detail-dialog');
     setupLightDismiss(detailDlg);
+    detailDlg.addEventListener('close', () => {
+      disconnectChat();
+      state.currentTicketId = null;
+    });
     document.getElementById('btn-close-detail').addEventListener('click', () => detailDlg.close());
     document.getElementById('tr-status').addEventListener('change', toggleSolutionField);
+
+    // Indicador de digitação + Enter para enviar (IME-safe)
+    const chatInput = document.getElementById('cm-content');
+    chatInput.addEventListener('input', () => {
+      if (!state.currentTicketId || !state.stompClient || !state.stompClient.connected) return;
+      state.stompClient.send(`/app/tickets/${state.currentTicketId}/chat.typing`, { typing: true });
+      if (state.typingTimer) clearTimeout(state.typingTimer);
+      state.typingTimer = setTimeout(() => {
+        if (state.currentTicketId && state.stompClient && state.stompClient.connected) {
+          state.stompClient.send(`/app/tickets/${state.currentTicketId}/chat.typing`, { typing: false });
+        }
+      }, 1500);
+    });
+    chatInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        document.getElementById('add-comment-form').requestSubmit();
+      }
+    });
 
     document.getElementById('transition-status-form').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -682,19 +911,38 @@
     document.getElementById('add-comment-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!state.currentTicketId) return;
+      const contentEl = document.getElementById('cm-content');
+      const internalEl = document.getElementById('cm-internal');
+      const content = contentEl.value.trim();
+      if (!content) return;
+
+      const payload = {
+        content,
+        internalNote: Boolean(internalEl.checked && state.chatCanSendInternal)
+      };
+
       try {
-        await apiFetch(`/api/tickets/${state.currentTicketId}/comments`, {
-          method: 'POST',
-          body: JSON.stringify({
-            content: document.getElementById('cm-content').value,
-            internalNote: document.getElementById('cm-internal').checked
-          })
-        });
-        document.getElementById('cm-content').value = '';
-        document.getElementById('cm-internal').checked = false;
-        await openTicketDetail(state.currentTicketId);
+        const sentViaWs = state.stompClient
+          && state.stompClient.connected
+          && state.stompClient.send(`/app/tickets/${state.currentTicketId}/chat.send`, payload);
+
+        if (sentViaWs) {
+          state.stompClient.send(`/app/tickets/${state.currentTicketId}/chat.typing`, { typing: false });
+        } else {
+          // Fallback REST caso WebSocket não esteja disponível
+          const saved = await apiFetch(`/api/tickets/${state.currentTicketId}/messages`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          if (!state.chatMessages.some((m) => m.id === saved.id)) {
+            state.chatMessages.push(saved);
+            renderChatMessages();
+          }
+        }
+
+        contentEl.value = '';
+        internalEl.checked = false;
         await refreshOperationalViews();
-        showToast('Comentário adicionado.');
       } catch (err) {
         showToast(err.message, true);
       }
