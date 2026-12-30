@@ -1,0 +1,118 @@
+{
+  "info": {
+    "name": "IT Service Desk Core API",
+    "description": "Coleção REST para testes dos fluxos RBAC, ciclo de vida ITIL, comentários internos, auditoria e KPIs de SLA.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Auth - Login (ADMIN)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"admin@servicedesk.local\",\n  \"password\": \"ServiceDesk@2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "1. Auth - Login (TECNICO)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"tecnico@servicedesk.local\",\n  \"password\": \"ServiceDesk@2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "1. Auth - Login (SOLICITANTE Ana)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/api/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"ana.souza@servicedesk.local\",\n  \"password\": \"ServiceDesk@2026\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Tickets - Listar Chamados",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/api/tickets"
+      }
+    },
+    {
+      "name": "2. Tickets - Abrir Novo Chamado",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/tickets",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Sem acesso ao diretório de rede financeiro\",\n  \"description\": \"Mapeamento Z:\\\\ apresenta erro de permissão negada após login na rede corporativa.\",\n  \"categoryId\": 4,\n  \"assetId\": 1,\n  \"priority\": \"ALTA\"\n}"
+        }
+      }
+    },
+    {
+      "name": "3. Tickets - Alterar Status (Resolver)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/tickets/1/status",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"status\": \"RESOLVIDO\",\n  \"resolutionSummary\": \"Perfil VPN atualizado e certificado intermediário reinstalado via GPO.\"\n}"
+        }
+      }
+    },
+    {
+      "name": "4. Tickets - Adicionar Nota Técnica Interna",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/tickets/1/comments",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"Validado nos logs do concentrador VPN que o handshake TLS 1.3 estabilizou.\",\n  \"internalNote\": true\n}"
+        }
+      }
+    },
+    {
+      "name": "5. KPIs - Resumo Gerencial (ADMIN)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/api/kpis/summary"
+      }
+    },
+    {
+      "name": "5. KPIs - Alertas de SLA (EM_RISCO / VENCIDO)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/api/kpis/sla-alerts"
+      }
+    }
+  ]
+}
