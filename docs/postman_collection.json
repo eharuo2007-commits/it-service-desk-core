@@ -113,6 +113,37 @@
         "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
         "url": "{{baseUrl}}/api/kpis/sla-alerts"
       }
+    },
+    {
+      "name": "6. Chat - Histórico Paginado de Mensagens",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/api/tickets/1/messages?page=0&size=30"
+      }
+    },
+    {
+      "name": "6. Chat - Enviar Mensagem (Fallback REST + Broadcast STOMP)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{token}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "url": "{{baseUrl}}/api/tickets/1/messages",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"content\": \"Olá, você consegue confirmar se a VPN conectou após o reboot?\",\n  \"internalNote\": false\n}"
+        }
+      }
+    },
+    {
+      "name": "6. Chat - Registrar Recibo de Leitura",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
+        "url": "{{baseUrl}}/api/tickets/1/messages/1/read"
+      }
     }
   ]
 }

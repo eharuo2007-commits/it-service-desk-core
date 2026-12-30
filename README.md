@@ -325,6 +325,49 @@ curl -s -X GET http://localhost:8080/api/kpis/summary \
   -H "Authorization: Bearer <TOKEN_ADMIN>"
 ```
 
+### 7.6. Chat em Tempo Real por Chamado (WebSocket STOMP + Fallback REST)
+
+O endpoint WebSocket está exposto em **`/ws`** (protocolo **STOMP 1.2 sobre WebSocket nativo**, sem CDN externa). O token JWT deve ser enviado no header `Authorization: Bearer <TOKEN>` do frame `CONNECT` — conexões sem JWT válido são imediatamente rejeitadas.
+
+**Fluxo STOMP e Canais:**
+- `CONNECT` → header `Authorization: Bearer <JWT>`
+- `SUBSCRIBE /topic/tickets/{ticketId}/chat` → mensagens públicas (participantes autorizados)
+- `SUBSCRIBE /topic/tickets/{ticketId}/chat/internal` → notas técnicas internas (**apenas `TECNICO` atribuído e `ADMIN`**; bloqueado para `SOLICITANTE`)
+- `SUBSCRIBE /topic/tickets/{ticketId}/chat/typing` → eventos efêmeros de digitação (não persistidos)
+- `SUBSCRIBE /topic/tickets/{ticketId}/chat/read` → recibos de leitura de mensagens públicas
+- `SEND /app/tickets/{ticketId}/chat.send` → payload `{"content": "...", "internalNote": false}`
+- `SEND /app/tickets/{ticketId}/chat.typing` → payload `{"typing": true}`
+
+**Matriz RBAC Estrita do Chat (Assigned-Only):**
+
+| Perfil / Condição | Histórico REST (`GET /messages`) | Enviar (`SEND` / `POST`) | Canal Público | Canal Interno (`internalNote=true`) |
+| :--- | :---: | :---: | :---: | :---: |
+| `SOLICITANTE` dono (`requester_id == uid`) | Sim (sem notas internas) | Sim (só públicas) | Sim | **Bloqueado (403 / rejeição STOMP)** |
+| `SOLICITANTE` de outro chamado | **Bloqueado (403)** | **Bloqueado (403)** | **Bloqueado** | **Bloqueado** |
+| `TECNICO` atribuído (`technician_id == uid`) | Sim (com notas internas) | Sim (públicas e internas) | Sim | Sim |
+| `TECNICO` **NÃO** atribuído (ou anterior após reatribuição) | **Bloqueado (403)** | **Bloqueado (403 / rejeição STOMP)** | **Bloqueado (incl. drop outbound)** | **Bloqueado** |
+| `ADMIN` | Sim (supervisão/auditoria) | Sim | Sim | Sim |
+
+**Revogação na reatribuição:**
+- Quando `technician == null`, apenas o `SOLICITANTE` dono e `ADMIN` acessam a sala.
+- Ao reatribuir o chamado de um técnico para outro (`PATCH /api/tickets/{id}/assign`), o técnico anterior perde imediatamente o acesso no REST, no `SUBSCRIBE`, no `SEND` e no filtro outbound (`clientOutboundChannel` descarta frames destinados a sessões revogadas), enquanto o novo técnico passa a acessar normalmente.
+
+**Política de Ciclo de Vida e Limitações:**
+- Envios em chamados `CANCELADO` e `FECHADO` são bloqueados (`422` / erro STOMP) — a sala fica em modo somente leitura.
+- Mensagens comuns de chat não gravam em `ticket_audit_logs` para evitar poluição da trilha de auditoria.
+- **Limitação atual:** o broker STOMP usa `SimpleBroker` em memória (adequado para instância única). Para múltiplas réplicas horizontais em produção, recomenda-se substituir por broker externo (ex.: RabbitMQ/ActiveMQ STOMP relay).
+
+**Fallback REST (`curl`):**
+```bash
+# Carregar histórico paginado
+curl -s -X GET "http://localhost:8080/api/tickets/1/messages?page=0&size=30" \
+  -H "Authorization: Bearer <TOKEN_PARTICIPANTE>"
+
+# Registrar recibo de leitura
+curl -s -X POST http://localhost:8080/api/tickets/1/messages/1/read \
+  -H "Authorization: Bearer <TOKEN_PARTICIPANTE>"
+```
+
 ---
 
 ## 8. Decisões Técnicas
