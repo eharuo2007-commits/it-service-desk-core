@@ -1,0 +1,26 @@
+target/
+!.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### Arquivos de Ambiente e Segredos ###
+.env
+.env.local
+*.pem
+*.key
+
+### IDEs ###
+.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+.factorypath
+
+### Logs e Bancos Locais ###
+*.log
+*.mv.db
+*.trace.db

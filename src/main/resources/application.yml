@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: it-service-desk-core
+
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/servicedesk}
+    username: ${DB_USERNAME:servicedesk_user}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: false
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: ${FLYWAY_LOCATIONS:classpath:db/migration,classpath:db/seed}
+
+server:
+  port: ${APP_PORT:8080}
+  error:
+    include-message: always
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:}
+      ephemeral-fallback-enabled: false
+      expiration-hours: ${JWT_EXPIRATION_HOURS:8}
+      issuer: it-service-desk-core
+  sla:
+    risk-threshold-minutes: ${SLA_RISK_THRESHOLD_MINUTES:120}
+  ticket:
+    reopen-window-hours: ${TICKET_REOPEN_WINDOW_HOURS:48}
