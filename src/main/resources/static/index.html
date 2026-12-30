@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IT Service Desk Core — Painel Corporativo</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-brand">
+      <span class="brand-badge">ITIL</span>
+      <div>
+        <strong class="brand-title">IT Service Desk Core</strong>
+        <span class="brand-subtitle">Gestão Transacional de Chamados, SLA &amp; Auditoria</span>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <a href="/swagger-ui.html" class="btn btn-outline btn-sm" target="_blank" rel="noopener">OpenAPI / Swagger</a>
+      <div id="user-session-bar" class="session-bar" hidden>
+        <span id="session-user-info" class="session-user"></span>
+        <button type="button" id="btn-logout" class="btn btn-ghost btn-sm">Sair</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast-region" role="status" aria-live="polite" class="toast-region"></div>
+
+  <main class="container">
+    <!-- TELA DE LOGIN -->
+    <section id="login-view" class="card login-card" aria-labelledby="login-heading">
+      <h1 id="login-heading">Acesso ao Service Desk</h1>
+      <p class="muted">Autentique-se com seu e-mail corporativo. Ambiente transacional 100% determinístico (sem IA/LLMs).</p>
+
+      <form id="login-form" action="/api/auth/login" method="POST" aria-labelledby="login-heading" novalidate>
+        <div class="field">
+          <label for="login-email">E-mail corporativo <span aria-hidden="true">*</span></label>
+          <input type="email" id="login-email" name="email" required
+                 autocomplete="username" autocorrect="off" autocapitalize="none" spellcheck="false"
+                 enterkeyhint="next">
+        </div>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="login-password">Senha <span aria-hidden="true">*</span></label>
+            <button type="button" id="btn-toggle-pwd" class="btn-link" aria-pressed="false">Mostrar senha</button>
+          </div>
+          <input type="password" id="login-password" name="password" required
+                 autocomplete="current-password" minlength="6" enterkeyhint="done">
+        </div>
+
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+
+        <button type="submit" id="btn-login-submit" class="btn btn-primary btn-block">Entrar no Painel</button>
+      </form>
+
+      <div class="demo-accounts">
+        <p class="demo-heading">Atalhos de Teste Local (Seed Inicial):</p>
+        <div class="demo-grid">
+          <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="admin@servicedesk.local">ADMIN (Marina)</button>
+          <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="tecnico@servicedesk.local">TÉCNICO (Carlos)</button>
+          <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="ana.souza@servicedesk.local">SOLICITANTE (Ana)</button>
+          <button type="button" class="btn btn-outline btn-sm demo-fill" data-email="bruno.lima@servicedesk.local">SOLICITANTE (Bruno)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÁREA AUTENTICADA -->
+    <div id="workspace-view" hidden>
+      <!-- Navegação de seções conforme RBAC -->
+      <nav class="tab-bar" aria-label="Seções do sistema">
+        <button type="button" class="tab-btn active" data-tab="tab-tickets">Chamados</button>
+        <button type="button" id="nav-tab-kpis" class="tab-btn" data-tab="tab-kpis" hidden>KPIs &amp; SLA (Admin)</button>
+        <button type="button" id="nav-tab-admin" class="tab-btn" data-tab="tab-admin" hidden>Cadastros Base (Admin)</button>
+      </nav>
+
+      <!-- Banner de Alertas de SLA (TECNICO / ADMIN) -->
+      <section id="sla-alerts-banner" class="alert-banner" aria-labelledby="sla-alerts-title" hidden>
+        <div class="alert-header">
+          <strong id="sla-alerts-title">Atenção Operacional de SLA</strong>
+          <span id="sla-alerts-count" class="badge badge-danger"></span>
+        </div>
+        <ul id="sla-alerts-list" class="alert-list"></ul>
+      </section>
+
+      <!-- ABA 1: CHAMADOS -->
+      <section id="tab-tickets" class="tab-panel">
+        <div class="panel-header">
+          <div>
+            <h2>Fila de Chamados</h2>
+            <p id="tickets-scope-caption" class="muted"></p>
+          </div>
+          <button type="button" id="btn-open-new-ticket" class="btn btn-primary">+ Abrir Chamado</button>
+        </div>
+
+        <search class="filter-bar card">
+          <form id="ticket-filter-form" action="/api/tickets" method="GET" aria-label="Filtrar chamados">
+            <div class="filter-grid">
+              <div class="field-inline">
+                <label for="filter-status">Status</label>
+                <select id="filter-status" name="status">
+                  <option value="">Todos</option>
+                  <option value="ABERTO">ABERTO</option>
+                  <option value="EM_ATENDIMENTO">EM_ATENDIMENTO</option>
+                  <option value="AGUARDANDO_USUARIO">AGUARDANDO_USUARIO</option>
+                  <option value="RESOLVIDO">RESOLVIDO</option>
+                  <option value="FECHADO">FECHADO</option>
+                  <option value="CANCELADO">CANCELADO</option>
+                </select>
+              </div>
+              <div class="field-inline">
+                <label for="filter-priority">Prioridade</label>
+                <select id="filter-priority" name="priority">
+                  <option value="">Todas</option>
+                  <option value="CRITICA">CRÍTICA</option>
+                  <option value="ALTA">ALTA</option>
+                  <option value="MEDIA">MÉDIA</option>
+                  <option value="BAIXA">BAIXA</option>
+                </select>
+              </div>
+              <div class="field-inline">
+                <label for="filter-sla">Situação SLA</label>
+                <select id="filter-sla" name="slaStatus">
+                  <option value="">Todas</option>
+                  <option value="VENCIDO">VENCIDO</option>
+                  <option value="EM_RISCO">EM RISCO (&lt; 2h)</option>
+                  <option value="PAUSADO">PAUSADO</option>
+                  <option value="NO_PRAZO">NO PRAZO</option>
+                  <option value="CUMPRIDO">CUMPRIDO</option>
+                </select>
+              </div>
+              <div class="filter-actions">
+                <button type="submit" class="btn btn-secondary">Aplicar Filtros</button>
+                <button type="button" id="btn-reset-filters" class="btn btn-ghost">Limpar</button>
+              </div>
+            </div>
+          </form>
+        </search>
+
+        <div tabindex="0" role="region" aria-labelledby="tickets-table-caption" class="table-wrapper card">
+          <table class="data-table">
+            <caption id="tickets-table-caption" class="visually-hidden">Lista de chamados de suporte de TI</caption>
+            <thead>
+              <tr>
+                <th scope="col">Código</th>
+                <th scope="col">Título</th>
+                <th scope="col">Fila / Categoria</th>
+                <th scope="col">Solicitante</th>
+                <th scope="col">Técnico</th>
+                <th scope="col">Prioridade</th>
+                <th scope="col">Status</th>
+                <th scope="col">SLA Resolução</th>
+                <th scope="col">Ação</th>
+              </tr>
+            </thead>
+            <tbody id="tickets-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ABA 2: PAINEL DE KPIs GERENCIAIS (ADMIN) -->
+      <section id="tab-kpis" class="tab-panel" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Indicadores Gerenciais (KPIs &amp; SLA)</h2>
+            <p class="muted">Métricas calculadas via agregações SQL transacionais e tempo líquido de atendimento.</p>
+          </div>
+          <button type="button" id="btn-refresh-kpis" class="btn btn-secondary">Atualizar KPIs</button>
+        </div>
+
+        <div id="kpi-cards" class="kpi-grid"></div>
+
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Volume por Categoria / Fila</h3>
+            <ul id="kpi-by-category" class="metric-list"></ul>
+          </div>
+          <div class="card">
+            <h3>Produtividade por Técnico</h3>
+            <ul id="kpi-by-tech" class="metric-list"></ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ABA 3: CADASTROS BASE (ADMIN) -->
+      <section id="tab-admin" class="tab-panel" hidden>
+        <div class="two-col-grid">
+          <div class="card">
+            <h3>Cadastrar Usuário Corporativo</h3>
+            <form id="create-user-form" action="/api/users" method="POST" aria-label="Cadastrar usuário">
+              <div class="field">
+                <label for="u-name">Nome completo <span aria-hidden="true">*</span></label>
+                <input type="text" id="u-name" name="name" required maxlength="120" autocomplete="name">
+              </div>
+              <div class="field">
+                <label for="u-email">E-mail corporativo <span aria-hidden="true">*</span></label>
+                <input type="email" id="u-email" name="email" required maxlength="160"
+                       autocorrect="off" autocapitalize="none" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="u-dept">Departamento <span aria-hidden="true">*</span></label>
+                <input type="text" id="u-dept" name="department" required maxlength="100">
+              </div>
+              <div class="field">
+                <label for="u-pwd">Senha inicial (mín. 8 caracteres) <span aria-hidden="true">*</span></label>
+                <input type="password" id="u-pwd" name="password" required minlength="8" autocomplete="new-password">
+              </div>
+              <fieldset class="fieldset-group">
+                <legend>Perfil RBAC <span aria-hidden="true">*</span></legend>
+                <div class="radio-row">
+                  <input type="radio" id="role-sol" name="role" value="SOLICITANTE" checked>
+                  <label for="role-sol">SOLICITANTE</label>
+                </div>
+                <div class="radio-row">
+                  <input type="radio" id="role-tec" name="role" value="TECNICO">
+                  <label for="role-tec">TECNICO</label>
+                </div>
+                <div class="radio-row">
+                  <input type="radio" id="role-adm" name="role" value="ADMIN">
+                  <label for="role-adm">ADMIN</label>
+                </div>
+              </fieldset>
+              <button type="submit" class="btn btn-primary">Salvar Usuário</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3>Nova Categoria / Fila de Atendimento</h3>
+            <form id="create-category-form" action="/api/categories" method="POST" aria-label="Cadastrar fila">
+              <div class="field">
+                <label for="c-name">Nome da categoria <span aria-hidden="true">*</span></label>
+                <input type="text" id="c-name" name="name" required maxlength="100">
+              </div>
+              <div class="field">
+                <label for="c-code">Código da fila (ex.: FILA-CLOUD) <span aria-hidden="true">*</span></label>
+                <input type="text" id="c-code" name="queueCode" required maxlength="40"
+                       autocorrect="off" autocapitalize="characters" spellcheck="false">
+              </div>
+              <div class="field">
+                <label for="c-desc">Descrição</label>
+                <input type="text" id="c-desc" name="description" maxlength="300">
+              </div>
+              <div class="two-col-grid compact">
+                <div class="field">
+                  <label for="c-sla-resp">SLA 1ª Resposta (horas) <span aria-hidden="true">*</span></label>
+                  <input type="number" id="c-sla-resp" name="slaFirstResponseHours" required min="1" value="2">
+                </div>
+                <div class="field">
+                  <label for="c-sla-res">SLA Resolução (horas) <span aria-hidden="true">*</span></label>
+                  <input type="number" id="c-sla-res" name="slaResolutionHours" required min="1" value="8">
+                </div>
+              </div>
+              <button type="submit" class="btn btn-primary">Criar Fila de Atendimento</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card mt-block">
+          <h3>Usuários Cadastrados</h3>
+          <ul id="admin-users-list" class="metric-list"></ul>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MODAL NATIVO: ABRIR CHAMADO -->
+  <dialog id="new-ticket-dialog" aria-labelledby="new-ticket-title">
+    <div class="dialog-box">
+      <div class="dialog-header">
+        <h1 id="new-ticket-title">Abrir Novo Chamado de TI</h1>
+        <button type="button" id="btn-close-new-ticket" class="btn btn-ghost btn-sm" aria-label="Fechar janela">Fechar</button>
+      </div>
+      <form id="new-ticket-form" action="/api/tickets" method="POST">
+        <div class="field">
+          <label for="nt-title">Título resumido <span aria-hidden="true">*</span></label>
+          <input type="text" id="nt-title" name="title" required minlength="5" maxlength="160" autofocus>
+          <span class="hint">Entre 5 e 160 caracteres descrevendo o sintoma principal.</span>
+        </div>
+
+        <div class="two-col-grid compact">
+          <div class="field">
+            <label for="nt-category">Fila / Categoria <span aria-hidden="true">*</span></label>
+            <select id="nt-category" name="categoryId" required></select>
+          </div>
+          <div class="field">
+            <label for="nt-asset">Equipamento / Ativo vinculado (opcional)</label>
+            <select id="nt-asset" name="assetId"></select>
+          </div>
+        </div>
+
+        <fieldset class="fieldset-group">
+          <legend>Urgência / Prioridade inicial</legend>
+          <div class="radio-inline-group">
+            <div class="radio-row">
+              <input type="radio" id="prio-baixa" name="priority" value="BAIXA">
+              <label for="prio-baixa">Baixa</label>
+            </div>
+            <div class="radio-row">
+              <input type="radio" id="prio-media" name="priority" value="MEDIA" checked>
+              <label for="prio-media">Média</label>
+            </div>
+            <div class="radio-row">
+              <input type="radio" id="prio-alta" name="priority" value="ALTA">
+              <label for="prio-alta">Alta</label>
+            </div>
+            <div class="radio-row">
+              <input type="radio" id="prio-critica" name="priority" value="CRITICA">
+              <label for="prio-critica">Crítica</label>
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <label for="nt-description">Descrição detalhada <span aria-hidden="true">*</span></label>
+          <textarea id="nt-description" name="description" rows="4" required minlength="10" maxlength="4000"></textarea>
+        </div>
+
+        <div class="dialog-actions">
+          <button type="button" id="btn-cancel-new-ticket" class="btn btn-ghost">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Registrar Chamado</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- MODAL NATIVO: DETALHES DO CHAMADO, TRANSIÇÕES, COMENTÁRIOS E AUDITORIA -->
+  <dialog id="ticket-detail-dialog" aria-labelledby="detail-ticket-heading">
+    <div class="dialog-box dialog-wide">
+      <div class="dialog-header">
+        <div>
+          <span id="detail-ticket-code" class="code-pill"></span>
+          <h1 id="detail-ticket-heading" class="dialog-main-title">Detalhes do Chamado</h1>
+        </div>
+        <button type="button" id="btn-close-detail" class="btn btn-ghost btn-sm" aria-label="Fechar detalhes">Fechar</button>
+      </div>
+
+      <div id="detail-meta-grid" class="meta-grid"></div>
+      <div id="detail-description-box" class="description-box"></div>
+      <div id="detail-resolution-box" class="resolution-box" hidden></div>
+
+      <!-- Ações de Transição de Status / Prioridade / Técnico -->
+      <section class="detail-section" aria-labelledby="actions-section-title">
+        <h2 id="actions-section-title">Fluxo de Atendimento (ITIL)</h2>
+        <form id="transition-status-form" action="/api/tickets" method="POST" class="action-card">
+          <div class="two-col-grid compact">
+            <div class="field">
+              <label for="tr-status">Alterar status para</label>
+              <select id="tr-status" name="status" required></select>
+            </div>
+            <div class="field">
+              <label for="tr-justification">Justificativa (obrigatória p/ cancelar ou reabrir)</label>
+              <input type="text" id="tr-justification" name="justification" maxlength="1000">
+            </div>
+          </div>
+          <div id="tr-solution-group" class="field" hidden>
+            <label for="tr-solution">Resumo da solução aplicada (obrigatório p/ RESOLVIDO) <span aria-hidden="true">*</span></label>
+            <textarea id="tr-solution" name="resolutionSummary" rows="2" maxlength="4000"></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">Aplicar Mudança de Status</button>
+        </form>
+
+        <div id="tech-management-controls" class="two-col-grid compact mt-sm" hidden>
+          <form id="change-priority-form" action="/api/tickets" method="POST" class="action-card">
+            <div class="field">
+              <label for="cp-priority">Reclassificar Prioridade</label>
+              <select id="cp-priority" name="priority">
+                <option value="BAIXA">BAIXA</option>
+                <option value="MEDIA">MÉDIA</option>
+                <option value="ALTA">ALTA</option>
+                <option value="CRITICA">CRÍTICA</option>
+              </select>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Salvar Prioridade</button>
+          </form>
+
+          <form id="assign-tech-form" action="/api/tickets" method="POST" class="action-card">
+            <div class="field">
+              <label for="at-tech">Atribuir Técnico Responsável</label>
+              <select id="at-tech" name="technicianId"></select>
+            </div>
+            <button type="submit" class="btn btn-secondary btn-sm">Atribuir Técnico</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- Comentários Públicos e Notas Técnicas Internas -->
+      <section class="detail-section" aria-labelledby="comments-section-title">
+        <h2 id="comments-section-title">Comentários e Notas Técnicas</h2>
+        <ul id="detail-comments-list" class="comment-list"></ul>
+
+        <form id="add-comment-form" action="/api/tickets" method="POST" class="mt-sm">
+          <div class="field">
+            <label for="cm-content">Novo comentário <span aria-hidden="true">*</span></label>
+            <textarea id="cm-content" name="content" rows="2" required maxlength="4000"></textarea>
+          </div>
+          <div id="internal-note-row" class="checkbox-row" hidden>
+            <input type="checkbox" id="cm-internal" name="internalNote">
+            <label for="cm-internal">Nota técnica interna (visível apenas para TÉCNICO e ADMIN)</label>
+          </div>
+          <button type="submit" class="btn btn-secondary btn-sm">Publicar Comentário</button>
+        </form>
+      </section>
+
+      <!-- Trilha de Auditoria -->
+      <section class="detail-section" aria-labelledby="audit-section-title">
+        <h2 id="audit-section-title">Trilha de Auditoria</h2>
+        <ul id="detail-audit-list" class="audit-list"></ul>
+      </section>
+    </div>
+  </dialog>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
