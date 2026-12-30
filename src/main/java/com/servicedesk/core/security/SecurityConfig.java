@@ -77,9 +77,11 @@ public class SecurityConfig {
                 )
                 .authorizeHttpRequests(auth -> auth
                         // Recursos estáticos do painel web e documentação OpenAPI
-                        .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/favicon.ico").permitAll()
+                        .requestMatchers("/", "/index.html", "/styles.css", "/app.js", "/stomp-client.js", "/favicon.ico").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/h2-console/**").permitAll()
+                        // Endpoint de upgrade WebSocket (autenticação JWT exigida no frame STOMP CONNECT)
+                        .requestMatchers("/ws", "/ws/**").permitAll()
                         // Autenticação pública
                         .requestMatchers(HttpMethod.POST, "/api/auth/login").permitAll()
                         // Listagem de técnicos ativos para atribuição de chamados (ADMIN e TECNICO)
