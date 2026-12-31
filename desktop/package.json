@@ -1,0 +1,14 @@
+{
+  "name": "it-service-desk-core-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Empacotamento desktop nativo (Tauri v2 / WebView2) para o IT Service Desk Core",
+  "scripts": {
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.5.0"
+  }
+}

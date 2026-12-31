@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>IT Service Desk Core — Inicializando</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 1.5rem;
+    }
+    .panel {
+      width: min(460px, 100%);
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 2rem;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+    }
+    .badge {
+      display: inline-block;
+      background: #0b57d0;
+      color: #fff;
+      font-weight: 700;
+      font-size: 0.72rem;
+      letter-spacing: 0.06em;
+      padding: 0.2rem 0.55rem;
+      border-radius: 4px;
+      margin-bottom: 0.75rem;
+    }
+    h1 {
+      margin: 0 0 0.4rem;
+      font-size: 1.35rem;
+    }
+    p {
+      margin: 0 0 1.2rem;
+      color: #cbd5e1;
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 0.75rem 0.9rem;
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      margin-bottom: 1.2rem;
+    }
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #475569;
+      border-top-color: #60a5fa;
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      margin-bottom: 0.35rem;
+    }
+    input {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      margin-bottom: 0.9rem;
+    }
+    button {
+      width: 100%;
+      padding: 0.7rem 1rem;
+      border: none;
+      border-radius: 6px;
+      background: #0b57d0;
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    button:hover { background: #1d4ed8; }
+    .hint {
+      margin-top: 0.9rem;
+      font-size: 0.78rem;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <main class="panel">
+    <span class="badge">ITIL DESKTOP</span>
+    <h1>IT Service Desk Core</h1>
+    <p>Conectando ao backend Spring Boot. Se você usa um servidor corporativo remoto, ajuste o endereço abaixo.</p>
+
+    <div class="status-row" role="status" aria-live="polite">
+      <div class="spinner" id="spinner"></div>
+      <span id="status-text">Verificando disponibilidade do servidor...</span>
+    </div>
+
+    <form id="server-form">
+      <label for="server-url">URL do servidor IT Service Desk</label>
+      <input id="server-url" name="serverUrl" type="url" required placeholder="http://localhost:8080">
+      <button type="submit">Conectar agora</button>
+    </form>
+
+    <p class="hint">
+      Modo standalone: se o arquivo <code>it-service-desk-core.jar</code> estiver junto ao executável, o backend H2 inicia automaticamente.
+    </p>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = 'sd_desktop_server_url';
+      const DEFAULT_URL = 'http://localhost:8080';
+
+      const input = document.getElementById('server-url');
+      const statusText = document.getElementById('status-text');
+      const form = document.getElementById('server-form');
+
+      function normalizeUrl(raw) {
+        return (raw || DEFAULT_URL).trim().replace(/\/+$/, '');
+      }
+
+      let currentUrl = normalizeUrl(localStorage.getItem(STORAGE_KEY) || DEFAULT_URL);
+      input.value = currentUrl;
+
+      let attempts = 0;
+      let timer = null;
+
+      async function probeAndRedirect(url) {
+        attempts += 1;
+        statusText.textContent = `Aguardando servidor em ${url} (tentativa ${attempts})...`;
+        try {
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 1800);
+          await fetch(`${url}/index.html`, { mode: 'no-cors', cache: 'no-store', signal: controller.signal });
+          clearTimeout(timeoutId);
+          statusText.textContent = 'Servidor encontrado! Abrindo painel...';
+          window.location.replace(`${url}/`);
+          return true;
+        } catch (_) {
+          if (attempts >= 6) {
+            statusText.textContent = `Não foi possível conectar em ${url}. Verifique se o backend está iniciado.`;
+          }
+          return false;
+        }
+      }
+
+      function startPolling() {
+        if (timer) clearInterval(timer);
+        attempts = 0;
+        probeAndRedirect(currentUrl);
+        timer = setInterval(() => {
+          probeAndRedirect(currentUrl);
+        }, 2000);
+      }
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        currentUrl = normalizeUrl(input.value);
+        localStorage.setItem(STORAGE_KEY, currentUrl);
+        startPolling();
+      });
+
+      startPolling();
+    })();
+  </script>
+</body>
+</html>
