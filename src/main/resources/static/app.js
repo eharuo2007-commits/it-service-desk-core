@@ -18,8 +18,25 @@
     chatCanSendInternal: false,
     stompClient: null,
     typingTimer: null,
-    typingClearTimers: new Map()
+    typingClearTimers: new Map(),
+    notifiedSlaIds: new Set()
   };
+
+  function requestNotificationPermission() {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
+    }
+  }
+
+  function notifyDesktop(title, body) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+      new Notification(title, { body });
+    } catch (_) {
+      // ignora em ambientes sem suporte a toast nativo
+    }
+  }
 
   // Utilitários seguros de DOM (zero innerHTML com dados dinâmicos)
   function el(tag, className, text) {
@@ -254,7 +271,9 @@
 
     banner.hidden = false;
     countBadge.textContent = `${alerts.length} chamado(s) crítico(s)`;
+    const freshAlerts = alerts.filter((t) => !state.notifiedSlaIds.has(t.id));
     for (const t of alerts) {
+      state.notifiedSlaIds.add(t.id);
       const li = el('li');
       const btn = el('button', 'btn-link', `${t.code} — ${t.title}`);
       btn.type = 'button';
@@ -262,6 +281,13 @@
       li.appendChild(btn);
       li.appendChild(document.createTextNode(` [${formatSlaText(t.sla)} | Fila: ${t.queueCode}]`));
       list.appendChild(li);
+    }
+    if (freshAlerts.length > 0 && (document.hidden || !document.hasFocus())) {
+      const sample = freshAlerts[0];
+      notifyDesktop(
+        `Alerta de SLA (${freshAlerts.length})`,
+        `${sample.code} — ${sample.title} [${sample.sla?.slaStatus}]`
+      );
     }
   }
 
@@ -551,6 +577,11 @@
             }
             if (state.user && msg.authorId !== state.user.id) {
               markMessageRead(ticketId, msg.id);
+              if (document.hidden || !document.hasFocus()) {
+                const prefix = msg.internalNote ? '[Nota Interna] ' : '';
+                const preview = String(msg.content || '').slice(0, 110);
+                notifyDesktop(`${prefix}${msg.authorName}`, preview);
+              }
             }
           } catch (_) {
             // ignora frame malformado
@@ -756,6 +787,7 @@
         sessionStorage.setItem(STORAGE_TOKEN_KEY, data.accessToken);
         sessionStorage.setItem(STORAGE_USER_KEY, JSON.stringify(data.user));
         loginForm.reset();
+        requestNotificationPermission();
         applySessionUI();
         showToast(`Bem-vindo(a), ${data.user.name}!`);
       } catch (err) {

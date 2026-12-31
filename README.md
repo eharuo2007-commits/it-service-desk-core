@@ -443,6 +443,6 @@ Caso deseje versionar o projeto em commits atômicos e semânticos seguindo Conv
 O projeto inclui um empacotamento desktop nativo em [`desktop/`](desktop/README-DESKTOP.md) usando **Tauri v2 + WebView2** (sem navegador externo).
 
 - **Como compilar:** instale Rust + Visual Studio C++ Build Tools (veja [`desktop/README-DESKTOP.md`](desktop/README-DESKTOP.md)) e rode `npm install && npm run tauri:build` dentro de `desktop/`.
-- **Modo Standalone (automático):** gere o JAR na raiz (`.\mvnw.cmd package -DskipTests`) e coloque `it-service-desk-core.jar` na mesma pasta do `.exe`. O launcher Rust sobe o backend H2 em segundo plano e o encerra ao fechar a janela.
+- **Modo Standalone (automático):** gere o JAR na raiz (`.\mvnw.cmd package -DskipTests`) e coloque `it-service-desk-core.jar` na mesma pasta do `.exe`. O launcher Rust sobe o backend com o perfil **`desktop`** (banco **H2 persistido em arquivo** `./data/servicedesk.mv.db`), minimiza para a **bandeja do sistema (*System Tray*)** com notificações nativas do Windows ao fechar a janela e encerra o processo Java ao escolher **Sair completamente** na bandeja.
 - **Modo Corporativo:** basta abrir o `.exe` e informar a URL do servidor central (ex.: `https://servicedesk.empresa.local`).
 - **Releases no GitHub:** os binários (`.exe`, instaladores NSIS/MSI e `.jar`) **não** devem ser commitados na branch `main` — publique-os como anexos na aba **Releases** do repositório (ex.: tag `v1.0.0`).

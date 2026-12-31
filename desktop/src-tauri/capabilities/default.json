@@ -4,6 +4,7 @@
   "description": "Permissões mínimas para a janela principal do IT Service Desk Core Desktop",
   "windows": ["main"],
   "permissions": [
-    "core:default"
+    "core:default",
+    "notification:default"
   ]
 }

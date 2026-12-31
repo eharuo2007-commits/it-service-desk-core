@@ -1,0 +1,25 @@
+# Perfil desktop standalone: persiste todos os dados em arquivo H2 local (./data/servicedesk.mv.db)
+spring:
+  datasource:
+    url: jdbc:h2:file:${DESKTOP_DB_PATH:./data/servicedesk};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration,classpath:db/seed
+
+app:
+  security:
+    jwt:
+      ephemeral-fallback-enabled: true
